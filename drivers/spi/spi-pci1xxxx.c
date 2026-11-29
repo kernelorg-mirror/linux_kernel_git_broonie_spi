@@ -1061,7 +1061,8 @@ static int pci1xxxx_spi_suspend(struct device *dev)
 	struct pci1xxxx_spi *spi_ptr = dev_get_drvdata(dev);
 	struct pci1xxxx_spi_internal *spi_sub_ptr;
 	u32 reg1 = SPI_SUSPEND_CONFIG;
-	u8 iter;
+	int iter;
+	int ret;
 
 	for (iter = 0; iter < spi_ptr->total_hw_instances; iter++) {
 		spi_sub_ptr = spi_ptr->spi_int[iter];
@@ -1069,14 +1070,28 @@ static int pci1xxxx_spi_suspend(struct device *dev)
 		while (spi_sub_ptr->spi_xfer_in_progress)
 			msleep(20);
 
+		ret = spi_controller_suspend(spi_sub_ptr->spi_host);
+		if (ret)
+			goto resume_hosts;
+	}
+
+	for (iter = 0; iter < spi_ptr->total_hw_instances; iter++) {
+		spi_sub_ptr = spi_ptr->spi_int[iter];
+
 		/* Store existing config before suspend */
 		store_restore_config(spi_ptr, spi_sub_ptr, iter, 1);
-		spi_controller_suspend(spi_sub_ptr->spi_host);
 		writel(reg1, spi_ptr->reg_base +
 		       SPI_MST_EVENT_MASK_REG_OFFSET(iter));
 	}
 
 	return 0;
+
+resume_hosts:
+	/* Include the failed host to clear its suspended flag. */
+	for (; iter >= 0; iter--)
+		spi_controller_resume(spi_ptr->spi_int[iter]->spi_host);
+
+	return ret;
 }
 
 static DEFINE_SIMPLE_DEV_PM_OPS(spi_pm_ops, pci1xxxx_spi_suspend,

@@ -786,6 +786,8 @@ static int rockchip_spi_transfer_atomic(struct spi_device *spi, struct spi_messa
 		return -EIO;
 	}
 
+	rockchip_spi_preset_mode(rs, spi);
+
 	spi_set_cs(spi, true, false);
 
 	/* make sure all interrupts are masked and status cleared */

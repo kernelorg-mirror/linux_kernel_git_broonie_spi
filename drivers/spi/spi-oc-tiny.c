@@ -42,8 +42,6 @@ struct tiny_spi {
 	int irq;
 	unsigned int freq;
 	unsigned int baudwidth;
-	unsigned int baud;
-	unsigned int speed_hz;
 	unsigned int len;
 	unsigned int txc, rxc;
 	const u8 *txp;
@@ -75,24 +73,10 @@ static int tiny_spi_setup_transfer(struct spi_device *spi,
 				   struct spi_transfer *t)
 {
 	struct tiny_spi *hw = tiny_spi_to_hw(spi);
-	unsigned int baud = hw->baud;
+	unsigned int hz = (t && t->speed_hz) ? t->speed_hz : spi->max_speed_hz;
+	unsigned int baud = hz ? tiny_spi_baud(spi, hz) : 0;
 
-	if (t) {
-		if (t->speed_hz && t->speed_hz != hw->speed_hz)
-			baud = tiny_spi_baud(spi, t->speed_hz);
-	}
 	writel(baud, hw->base + TINY_SPI_BAUD);
-	return 0;
-}
-
-static int tiny_spi_setup(struct spi_device *spi)
-{
-	struct tiny_spi *hw = tiny_spi_to_hw(spi);
-
-	if (spi->max_speed_hz != hw->speed_hz) {
-		hw->speed_hz = spi->max_speed_hz;
-		hw->baud = tiny_spi_baud(spi, hw->speed_hz);
-	}
 	return 0;
 }
 
@@ -225,7 +209,6 @@ static int tiny_spi_probe(struct platform_device *pdev)
 	/* setup the host state. */
 	host->bus_num = pdev->id;
 	host->mode_bits = SPI_CPOL | SPI_CPHA | SPI_CS_HIGH;
-	host->setup = tiny_spi_setup;
 	host->prepare_message = tiny_spi_prepare_message;
 	host->use_gpio_descriptors = true;
 
